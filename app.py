@@ -19,7 +19,7 @@ BASE_DIR = Path(__file__).resolve().parent
 # ==========================================
 st.set_page_config(
     page_title="LUNA - Laptop Matchmaker",
-    page_icon="🌙",
+    page_icon=":material/dark_mode:",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -251,6 +251,9 @@ div[data-testid="stChatMessage"][data-baseweb="block"]:has(div[data-testid="stCh
 
 /* Sidebar History Interactive Cards */
 .history-card {{
+    display: flex;
+    align-items: center;
+    gap: 8px;
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.05);
     border-radius: 12px;
@@ -416,7 +419,7 @@ def open_response_stream(client, contents, system_instruction):
     raise last_error or RuntimeError("No Gemini model returned a response.")
 
 # Default welcome message
-welcome_msg = {"role": "assistant", "content": "Hey there! 👋 I'm LUNA, your personal tech matchmaker. What kind of laptop vibe are we looking for today?"}
+welcome_msg = {"role": "assistant", "content": "Hey there! :material/waving_hand: I'm LUNA, your personal tech matchmaker. What kind of laptop vibe are we looking for today?"}
 
 if "messages" not in st.session_state:
     st.session_state.messages = [welcome_msg]
@@ -425,31 +428,32 @@ if "messages" not in st.session_state:
 # SIDEBAR
 # ==========================================
 with st.sidebar:
-    st.markdown("## ⚙️ Dashboard")
+    st.markdown("## :material/settings: Dashboard")
     if not GEMINI_API_KEY:
-        st.warning("⚠️ `GEMINI_API_KEY` is not configured. Add it to `.env` locally or Streamlit Secrets in production.")
+        st.warning("`GEMINI_API_KEY` is not configured. Add it to `.env` locally or Streamlit Secrets in production.", icon=":material/warning:")
     
-    if st.button("➕ New Conversation"):
+    if st.button("New Conversation", icon=":material/add:"):
         st.session_state.messages = [welcome_msg]
         st.rerun()
         
     st.markdown("---")
-    st.markdown("### 📜 Session History")
+    st.markdown("### :material/history: Session History")
     
     user_queries = [msg["content"] for msg in st.session_state.messages if msg["role"] == "user"]
     
     if not user_queries:
         st.caption("No queries yet. Start chatting!")
     else:
+        history_icon_svg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'
         for i, query in enumerate(reversed(user_queries[-5:])):
             safe_preview = html.escape(query[:35])
             suffix = "..." if len(query) > 35 else ""
             # Replaced st.caption with custom interactive history cards
-            st.markdown(f'<div class="history-card">💭 {safe_preview}{suffix}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="history-card">{history_icon_svg}<span>{safe_preview}{suffix}</span></div>', unsafe_allow_html=True)
             
         st.write("") 
         
-        if st.button("🗑️ Clear History", type="primary"):
+        if st.button("Clear History", type="primary", icon=":material/delete:"):
             st.session_state.messages = [welcome_msg]
             st.rerun()
 
@@ -494,7 +498,7 @@ if user_prompt := st.chat_input("E.g., Find me a beautifully designed laptop und
     You are LUNA, an incredibly creative, enthusiastic, and style-conscious tech expert. 
     Your goal is to recommend the best laptops to the user by searching the live internet for the newest and most relevant models.
     Don't just list specs—paint a picture of why this laptop fits their vibe, workflow, and lifestyle.
-    Use formatting creatively (emojis, bolding, styled bullet points) to make the text pop.
+    Use formatting cleanly (clear headings, bolding, and styled bullet points without emojis) to make the text pop.
     Always mention the exact Price in Rupees (₹) based on current online data.
     
     CRITICAL RULE FOR LINKS: NEVER make up, guess, or predict URLs. 
@@ -542,9 +546,9 @@ if user_prompt := st.chat_input("E.g., Find me a beautifully designed laptop und
 
             ai_response = st.write_stream(stream_response())
             if not used_search:
-                st.caption(f"ℹ️ Live web search quota unavailable; answered using `{model_used}`.")
+                st.caption(f":material/info: Live web search quota unavailable; answered using `{model_used}`.")
             elif model_used != MODEL_CANDIDATES[0]:
-                st.caption(f"ℹ️ Answered using fallback model `{model_used}`.")
+                st.caption(f":material/info: Answered using fallback model `{model_used}`.")
             if ai_response:
                 st.session_state.messages.append({"role": "assistant", "content": ai_response})
 
