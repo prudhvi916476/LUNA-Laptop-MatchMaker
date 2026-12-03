@@ -1,5 +1,9 @@
 # 🌙 LUNA - Your AI Laptop Matchmaker
 
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://luna-laptop-matchmaker-7ujrd7b6qurfssvc4egebf.streamlit.app/)
+
+**Live App:** https://luna-laptop-matchmaker-7ujrd7b6qurfssvc4egebf.streamlit.app/
+
 Welcome to **LUNA**, a conversational AI assistant built with Streamlit and the Google GenAI SDK that helps users find the right laptop for their workflow, style, and budget.
 
 ## ✨ Features
