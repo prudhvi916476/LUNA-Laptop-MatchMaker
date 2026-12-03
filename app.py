@@ -1,6 +1,18 @@
-import streamlit as st
-import google.generativeai as genai
 import base64
+import html
+import logging
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types
+import streamlit as st
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+BASE_DIR = Path(__file__).resolve().parent
 
 # ==========================================
 # CONFIGURATION & SETUP
@@ -21,7 +33,7 @@ def get_base64_of_bin_file(bin_file):
     except FileNotFoundError:
         return "" 
 
-img_base64 = get_base64_of_bin_file('bh.jpg')
+img_base64 = get_base64_of_bin_file(str(BASE_DIR / "bh.jpg"))
 
 # ==========================================
 # MODERN CSS INJECTION (PREMIUM UI UPGRADE)
@@ -290,9 +302,118 @@ thinking_animation_placeholder = st.empty()
 # INITIALIZATION
 # ==========================================
 
-# Replace with your actual Gemini API key
-GEMINI_API_KEY = "ENTER YOUR GEMINI API KEY HERE"
-genai.configure(api_key=GEMINI_API_KEY)
+MODEL_CANDIDATES = [
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+]
+PLACEHOLDER_KEY = "ENTER YOUR GEMINI API KEY HERE"
+
+
+def get_api_key():
+    """Load the Gemini API key from environment variables, .env, or Streamlit secrets."""
+    for env_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        value = os.getenv(env_name, "").strip()
+        if value and value != PLACEHOLDER_KEY:
+            return value
+
+    load_dotenv(dotenv_path=BASE_DIR / ".env", override=True)
+    for env_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        value = os.getenv(env_name, "").strip()
+        if value and value != PLACEHOLDER_KEY:
+            return value
+
+    try:
+        for secret_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            if secret_name in st.secrets:
+                value = str(st.secrets[secret_name]).strip()
+                if value and value != PLACEHOLDER_KEY:
+                    return value
+    except Exception:
+        pass
+
+    return ""
+
+
+@st.cache_resource
+def get_genai_client(api_key: str):
+    """Create and cache a Gemini API client with fast fail-over retry behavior."""
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(attempts=1)
+        ),
+    )
+
+
+GEMINI_API_KEY = get_api_key()
+
+
+def build_gemini_contents(messages):
+    """Build alternating Gemini Content turns starting from the first user message."""
+    recent = messages[-6:]
+    while recent and recent[0]["role"] != "user":
+        recent = recent[1:]
+
+    contents = []
+    for msg in recent:
+        text = str(msg.get("content", "")).strip()
+        if not text:
+            continue
+        role = "model" if msg["role"] == "assistant" else "user"
+        if contents and contents[-1].role == role:
+            contents[-1] = types.Content(
+                role=role,
+                parts=[types.Part.from_text(text=f"{contents[-1].parts[0].text}\n\n{text}")],
+            )
+        else:
+            contents.append(
+                types.Content(
+                    role=role,
+                    parts=[types.Part.from_text(text=text)],
+                )
+            )
+    return contents
+
+
+def open_response_stream(client, contents, system_instruction):
+    """Try candidate models (with Google Search first, then without) and return the active stream."""
+    attempts = [(m, True) for m in MODEL_CANDIDATES] + [(m, False) for m in MODEL_CANDIDATES]
+    last_error = None
+
+    for model_name, use_search in attempts:
+        tools = [types.Tool(google_search=types.GoogleSearch())] if use_search else None
+        thinking_config = (
+            types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)
+            if model_name.startswith("gemini-3")
+            else None
+        )
+        config = types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.85,
+            tools=tools,
+            thinking_config=thinking_config,
+        )
+        try:
+            stream = iter(
+                client.models.generate_content_stream(
+                    model=model_name,
+                    contents=contents,
+                    config=config,
+                )
+            )
+            for chunk in stream:
+                text = getattr(chunk, "text", None)
+                if text:
+                    return text, stream, model_name, use_search
+        except genai_errors.APIError as err:
+            last_error = err
+            if err.code in (400, 404, 429, 503):
+                continue
+            raise
+
+    raise last_error or RuntimeError("No Gemini model returned a response.")
 
 # Default welcome message
 welcome_msg = {"role": "assistant", "content": "Hey there! 👋 I'm LUNA, your personal tech matchmaker. What kind of laptop vibe are we looking for today?"}
@@ -305,6 +426,8 @@ if "messages" not in st.session_state:
 # ==========================================
 with st.sidebar:
     st.markdown("## ⚙️ Dashboard")
+    if not GEMINI_API_KEY:
+        st.warning("⚠️ `GEMINI_API_KEY` is not configured. Add it to `.env` locally or Streamlit Secrets in production.")
     
     if st.button("➕ New Conversation"):
         st.session_state.messages = [welcome_msg]
@@ -318,9 +441,11 @@ with st.sidebar:
     if not user_queries:
         st.caption("No queries yet. Start chatting!")
     else:
-        for i, query in enumerate(reversed(user_queries[-5:])): 
+        for i, query in enumerate(reversed(user_queries[-5:])):
+            safe_preview = html.escape(query[:35])
+            suffix = "..." if len(query) > 35 else ""
             # Replaced st.caption with custom interactive history cards
-            st.markdown(f'<div class="history-card">💭 {query[:35]}...</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="history-card">💭 {safe_preview}{suffix}</div>', unsafe_allow_html=True)
             
         st.write("") 
         
@@ -398,38 +523,43 @@ if user_prompt := st.chat_input("E.g., Find me a beautifully designed laptop und
         """, unsafe_allow_html=True)
 
         try:
-            # Initialize Gemini with GOOGLE SEARCH enabled!
-            model = genai.GenerativeModel(
-                model_name="gemini-2.5-flash", 
-                system_instruction=system_instruction,
-                tools=[genai.protos.Tool(google_search=genai.protos.Tool.GoogleSearch())] # <--- The official Tool Object!
-            )
-            
-            # Format history for Gemini
-            gemini_history = []
-            for msg in st.session_state.messages[-6:]: 
-                role = "model" if msg["role"] == "assistant" else "user"
-                gemini_history.append({"role": role, "parts": [msg["content"]]})
+            if not GEMINI_API_KEY:
+                st.error("Missing `GEMINI_API_KEY`. Configure it in `.env` (local) or Streamlit Secrets / environment variables (deployment).")
+                st.stop()
 
-            # Stream response
-            response = model.generate_content(
-                gemini_history,
-                stream=True,
-                generation_config=genai.GenerationConfig(
-                    temperature=0.85,
-                )
+            client = get_genai_client(GEMINI_API_KEY)
+            contents = build_gemini_contents(st.session_state.messages)
+            first_text, remaining_stream, model_used, used_search = open_response_stream(
+                client, contents, system_instruction
             )
 
             def stream_response():
-                for chunk in response:
-                    if chunk.text:
-                        yield chunk.text
-            
+                yield first_text
+                for chunk in remaining_stream:
+                    text = getattr(chunk, "text", None)
+                    if text:
+                        yield text
+
             ai_response = st.write_stream(stream_response())
-            st.session_state.messages.append({"role": "assistant", "content": ai_response})
-            
-        except Exception as e:
-            st.error(f"Oops! The AI encountered an error: {e}")
+            if not used_search:
+                st.caption(f"ℹ️ Live web search quota unavailable; answered using `{model_used}`.")
+            elif model_used != MODEL_CANDIDATES[0]:
+                st.caption(f"ℹ️ Answered using fallback model `{model_used}`.")
+            if ai_response:
+                st.session_state.messages.append({"role": "assistant", "content": ai_response})
+
+        except genai_errors.APIError as err:
+            logger.exception("Gemini API error during response generation")
+            if err.code in (401, 403):
+                st.error("Authentication failed. Please verify your `GEMINI_API_KEY` is valid and active.")
+            elif err.code == 429:
+                st.error("Rate limit or daily quota exceeded across available Gemini models. Please try again shortly.")
+            else:
+                st.error("The AI service returned an error. Please try again in a moment.")
+
+        except Exception:
+            logger.exception("Unexpected error during response generation")
+            st.error("Oops! Something went wrong while generating a response. Please try again.")
             
         finally:
             # Delete the temporary CSS the moment she finishes, snapping her back to normal

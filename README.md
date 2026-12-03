@@ -1,28 +1,68 @@
 # 🌙 LUNA - Your AI Laptop Matchmaker
 
-Welcome to **LUNA**, a beautifully designed, conversational AI assistant that helps you find the perfect laptop. Instead of scrolling through endless spec sheets, just tell LUNA your vibe, budget, and needs, and she will search the live internet to find your perfect match.
+Welcome to **LUNA**, a conversational AI assistant built with Streamlit and the Google GenAI SDK that helps users find the right laptop for their workflow, style, and budget.
 
 ## ✨ Features
 
-* **Live Web Grounding:** Powered by Google's **Gemini 2.5 Flash** and integrated with the official Google Search tool. LUNA doesn't rely on outdated datasets; she pulls real-time prices (in ₹), specs, and current market trends directly from the web.
-* **Premium Glassmorphism UI:** A heavily customized Streamlit interface featuring frosted glass containers, smooth CSS-driven chat bubble animations, and an interactive, glowing LUNA avatar.
-* **Dynamic State Animations:** The UI reacts to the AI's state. When LUNA is "thinking" and searching the web, her avatar pulses with a custom CSS neon glow.
-* **Context-Aware Memory:** Features a persistent, interactive sidebar that tracks your recent queries and remembers the context of your conversation.
+* **Gemini Flash + Automatic Failover:** Uses the `google-genai` SDK targeting `gemini-3.5-flash` with live Google Search grounding (`GoogleSearch`) and automatic fallback across Gemini Flash models if a model or search quota is temporarily unavailable.
+* **Premium Glassmorphism UI:** Custom Streamlit interface featuring frosted glass containers, smooth CSS chat bubble animations, and an interactive glowing LUNA avatar.
+* **Dynamic State Animations:** The avatar pulses with a neon glow while LUNA is generating a recommendation.
+* **Context-Aware Memory:** Tracks recent queries in the sidebar and passes recent conversation turns for follow-up questions.
 
 ## 🛠️ Tech Stack
 
-* **Frontend/Framework:** [Streamlit](https://streamlit.io/) (with heavy custom CSS injection)
-* **AI Model:** [Google Gemini 2.5 Flash](https://aistudio.google.com/)
-* **Capabilities:** Streaming responses, conversational history, and live Google Search grounding.
+* **Frontend / Framework:** [Streamlit](https://streamlit.io/)
+* **AI SDK & Models:** [Google GenAI SDK (`google-genai`)](https://ai.google.dev/) with Gemini 3.5 / 2.5 Flash
+* **Configuration:** `python-dotenv` (local `.env`) and Streamlit Secrets (`st.secrets`)
 
-## 🚀 Getting Started
+## 🚀 Local Setup
 
 ### Prerequisites
-You will need Python 3.8+ and a free Google Gemini API Key. Get your API key from [Google AI Studio](https://aistudio.google.com/).
+* Python 3.10+
+* A Google Gemini API key from [Google AI Studio](https://aistudio.google.com/)
 
 ### Installation
 
 1. **Clone the repository:**
    ```bash
-   git clone [https://github.com/yourusername/luna-laptop-matchmaker.git](https://github.com/yourusername/luna-laptop-matchmaker.git)
-   cd luna-laptop-matchmaker
+   git clone https://github.com/prudhvi916476/LUNA-Laptop-MatchMaker.git
+   cd LUNA-Laptop-MatchMaker
+   ```
+
+2. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+3. **Configure your API key:**
+   ```bash
+   cp .env.example .env
+   ```
+   Open `.env` and add your Gemini API key:
+   ```env
+   GEMINI_API_KEY=your_gemini_api_key_here
+   ```
+
+4. **Run the app:**
+   ```bash
+   streamlit run app.py
+   ```
+
+## ☁️ Deployment
+
+### Option 1: Streamlit Community Cloud (Recommended)
+1. Push this repository to GitHub.
+2. Go to [share.streamlit.io](https://share.streamlit.io/) and click **New app**.
+3. Select this repository (`main` branch) and set **Main file path** to `app.py`.
+4. Open **Advanced settings → Secrets** and add:
+   ```toml
+   GEMINI_API_KEY = "your_gemini_api_key_here"
+   ```
+5. Click **Deploy**.
+
+### Option 2: Docker (Render / Railway / Cloud Run / VPS)
+Build and run the container with your API key passed as an environment variable:
+```bash
+docker build -t luna-laptop-matchmaker .
+docker run -p 8501:8501 -e GEMINI_API_KEY="your_gemini_api_key_here" luna-laptop-matchmaker
+```
